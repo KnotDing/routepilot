@@ -6,8 +6,14 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
+
 	"surge-controller/internal/model"
 )
+
+func legacyPFOwnerActive(int, time.Time) (bool, error) {
+	return false, errors.New("transparent PF ingress requires macOS")
+}
 
 type PF struct{}
 

@@ -67,6 +67,43 @@ func TestBackendActivationSuccessPreservesDataAndCleansBackup(t *testing.T) {
 		t.Fatal(info.Mode())
 	}
 }
+
+func TestBackendRepairStopsTheLaunchdJobWithoutAnExpectedPID(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		pid          int
+		readyFailure bool
+	}{
+		{name: "between failed launches"},
+		{name: "launchd started another process", pid: 303},
+		{name: "rollback after failed repair", readyFailure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newActivationFixture(t)
+			f.pid = tc.pid
+			var waited []int
+			f.a.wait = func(pid int, _ time.Duration) error {
+				waited = append(waited, pid)
+				return nil
+			}
+			if tc.readyFailure {
+				f.a.ready = func(context.Context, string, time.Time) error { return errors.New("not ready") }
+			}
+			err := activateBackend(context.Background(), "v1.0.0", 0, f.a)
+			if tc.readyFailure {
+				if err == nil || f.stops != 2 || f.starts != 2 || readFixture(t, f.a.executable) != "old executable" {
+					t.Fatalf("rollback result: stops=%d starts=%d err=%v", f.stops, f.starts, err)
+				}
+			} else if err != nil || f.stops != 1 || f.starts != 1 || readFixture(t, f.a.executable) != "new executable" {
+				t.Fatalf("repair result: stops=%d starts=%d err=%v", f.stops, f.starts, err)
+			}
+			if len(waited) == 0 || waited[0] != tc.pid {
+				t.Fatalf("waited for %v, expected initial PID %d", waited, tc.pid)
+			}
+		})
+	}
+}
+
 func TestBackendActivationFailuresRestoreOldExecutable(t *testing.T) {
 	for _, failure := range []string{"stop failed", "PID changed", "old process alive", "next missing", "new bootstrap failed", "new readiness failed", "cancelled readiness"} {
 		t.Run(failure, func(t *testing.T) {

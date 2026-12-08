@@ -71,10 +71,6 @@ func replaceService(ctx context.Context, appBundle string) (result error) {
 			return err
 		}
 	}
-	pid := servicePID()
-	if pid <= 1 {
-		return errors.New("The installed network service is not running")
-	}
 	info, err := os.Lstat(appBundle)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("Installed App path is unsafe")
@@ -111,7 +107,8 @@ func replaceService(ctx context.Context, appBundle string) (result error) {
 	if err := copyExecutable(next, stage+"/next"); err != nil {
 		return err
 	}
-	if err := activateBackend(ctx, "v"+version, pid, backendActivation{
+	// Repair targets the fixed launchd job even when it is between failed launches.
+	if err := activateBackend(ctx, "v"+version, 0, backendActivation{
 		executable: serviceBin, next: stage + "/next", previous: previous, directory: serviceDir,
 		pid: servicePID, wait: waitProcess, ready: waitReady,
 		stop: func(ctx context.Context) error {

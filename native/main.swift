@@ -356,13 +356,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             Task { await repairBackendService() }
         }
     }
-    func repairBackendService() async {
+    func repairBackendService(useBundledBackend: Bool = false) async {
         guard !stopping else { return }
         stopping = true
         rebuildMenu()
         defer { stopping = false; rebuildMenu() }
         do {
-            if Bundle.main.bundleURL.path == UpdateAssistant.appPath, UpdateAssistant.configured,
+            if !useBundledBackend, Bundle.main.bundleURL.path == UpdateAssistant.appPath, UpdateAssistant.configured,
                let assistant = try? await UpdateAssistant.request("status"), (assistant.protocolVersion ?? 0) >= 2 {
                 _ = try await UpdateAssistant.request("repair")
                 let deadline = Date().addingTimeInterval(3 * 60)
@@ -773,6 +773,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if needsLogin { serviceItems.append(item("登录本机后台…", action: #selector(signIn), enabled: !stopping)); serviceItems.append(.separator()) }
         if !serviceInstalled { serviceItems.append(item("安装网络后台服务…", action: #selector(installService), enabled: !stopping && !smoke && child != nil)) }
         if serviceInstalled { serviceItems.append(item("重启后台服务…", action: #selector(restartLocalBackendService), enabled: !stopping && !smoke)) }
+        if serviceInstalled && !connected && !needsLogin {
+            serviceItems.append(item("用 App 携带的版本修复后台…", action: #selector(confirmOfflineBackendRepair), enabled: !stopping && !smoke))
+        }
         serviceItems.append(item("重新连接", action: #selector(reconnect), enabled: !stopping))
         serviceItems.append(item("打开服务日志", action: #selector(openLogs)))
         menu.addItem(submenu("本机后台", items: serviceItems))
@@ -1165,6 +1168,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         } catch { alert("登录启动未修改", error.localizedDescription) }
     }
     @objc func reconnect() { bootFailures = 0; nextBoot = .distantPast; Task { await refresh() } }
+    @objc func confirmOfflineBackendRepair() {
+        guard !stopping, !smoke else { return }
+        let dialog = NSAlert()
+        dialog.messageText = L("用 App 携带的版本修复后台？")
+        dialog.informativeText = L("App 将请求管理员授权，替换本机网络后台并尝试启动服务。")
+        dialog.addButton(withTitle: L("取消"))
+        dialog.addButton(withTitle: L("覆盖后台服务"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard dialog.runModal() == .alertSecondButtonReturn else { return }
+        Task { await repairBackendService(useBundledBackend: true) }
+    }
     @objc func restartLocalBackendService() {
         guard !stopping, !smoke else { return }
         guard FileManager.default.fileExists(atPath: "/Library/LaunchDaemons/com.routepilot.surge-controller.plist") else {

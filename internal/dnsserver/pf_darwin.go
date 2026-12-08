@@ -11,11 +11,26 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 	"surge-controller/internal/model"
 )
+
+func legacyPFOwnerActive(pid int, leaseWrittenAt time.Time) (bool, error) {
+	processes, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
+	if err == nil {
+		if len(processes) == 1 && processes[0].Proc.P_starttime.Sec > 0 {
+			started := processes[0].Proc.P_starttime
+			return !time.Unix(started.Unix()).After(leaseWrittenAt), nil
+		}
+		if len(processes) == 0 && errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
+			return false, nil
+		}
+	}
+	return false, errors.New("could not verify previous PF owner")
+}
 
 // Darwin's private PF ABI: four 16-byte pf_addr unions, four 4-byte
 // pf_state_xport unions, af/proto/proto_variant/direction, total 84 bytes.

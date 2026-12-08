@@ -22,13 +22,9 @@ RoutePilot 是一款 macOS 状态栏应用：向 Surge 查询分流策略，为 
 </p>
 <p align="center"><sub>管理界面预览 · 3840 × 2160 · 页面中的指标、地址和事件均为虚构示例数据</sub></p>
 
-## v1.0.5-beta.12 测试版
+## v1.0.5-beta.13 测试版
 
-UniFi OS API 预设现在会按路由列表查询结果选择性发送 `site_id` 和 `gateway_device`；未返回的字段会从新增路由请求中省略。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.12.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.12)。
-
-## v1.0.5-beta.9 测试版
-
-修复自定义路由器 API 请求体模板对带引号变量的 JSON 校验误报，例如 `"{{prefix}}"`。本系列还新增可选 DHCPv4 服务和路由器 API 路由模式，Hybrid 模式支持独立选择手动路由的分发方式。DHCP 默认关闭，真实客户端租约及路由采纳仍待现场验收。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.9.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.9)。
+修复后台退出后，原 PID 被其他进程复用时透明 DNS 无法接管 PF 锚点的问题。启动接管和卸载清理都适用。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.13.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.13)。
 
 ## v1.0.4 更新
 
@@ -68,6 +64,8 @@ UniFi OS API 预设现在会按路由列表查询结果选择性发送 `site_id`
 3. 按下面的步骤配置 Surge、DNS 和路由。需要透明 DNS / PF 时，在状态栏菜单安装**网络后台服务**，首次安装需管理员授权。
 
 管理窗口会记住尺寸；关闭窗口后 App 继续在状态栏运行。退出 App 会停止它自己启动的后台子进程，独立安装的常驻网络服务继续运行。
+
+已安装的本机网络后台无法连接时，可从状态栏的「本机后台 → 用 App 携带的版本修复后台…」发起管理员授权修复。App 会覆盖后台并确认服务就绪，启动失败时尝试恢复原后台。
 
 > 发布包目前使用 ad-hoc 签名，尚未使用 Developer ID 签名或 Apple 公证。
 

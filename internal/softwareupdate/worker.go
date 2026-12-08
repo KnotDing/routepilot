@@ -109,11 +109,14 @@ type backendActivation struct {
 	stop, start                           func(context.Context) error
 }
 
-func activateBackend(ctx context.Context, target string, previousPID int, a backendActivation) (result error) {
+// A zero expected PID selects the launchd job directly for a local repair.
+// Online updates pass the PID of the backend that authorized the update.
+func activateBackend(ctx context.Context, target string, expectedPID int, a backendActivation) (result error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if a.pid() != previousPID {
+	previousPID := a.pid()
+	if expectedPID != 0 && previousPID != expectedPID {
 		return errors.New("Backend process changed before the update; check and retry")
 	}
 	if err := a.stop(ctx); err != nil {

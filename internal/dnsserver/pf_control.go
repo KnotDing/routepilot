@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,10 +17,74 @@ import (
 )
 
 type PFLease struct {
-	Token  string `json:"token"`
-	Digest string `json:"digest"`
-	PID    int    `json:"pid"`
-	path   string
+	Token     string `json:"token"`
+	Digest    string `json:"digest"`
+	PID       int    `json:"pid"`
+	OwnerLock bool   `json:"owner_lock,omitempty"`
+	path      string
+	lock      *os.File
+}
+
+// The PF anchor is system-wide, even when Controllers use different state directories.
+const pfLockPath = "/var/run/com.routepilot.pf.lock"
+
+func lockPF(path string) (*os.File, error) {
+	// Keep the file in place so every contender opens the same inode.
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	if err != nil {
+		return nil, errors.New("could not open PF ownership lock")
+	}
+	info, err := lock.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		_ = lock.Close()
+		return nil, errors.New("invalid private PF ownership lock")
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errors.New("PF owner is still active")
+		}
+		return nil, errors.New("could not acquire PF ownership lock")
+	}
+	return lock, nil
+}
+
+// Read with the ownership lock held. Older Controllers did not use the lock,
+// so their leases still require checking the PID against the lease write time.
+func readStoppedPFLease(path string) (*PFLease, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errors.New("invalid private PF lease file")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("invalid private PF lease file")
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, err
+	}
+	lease := PFLease{path: path}
+	if json.Unmarshal(data, &lease) != nil || lease.PID < 1 || lease.Digest == "" {
+		return nil, errors.New("invalid persisted PF owner")
+	}
+	if _, err := strconv.ParseUint(lease.Token, 10, 64); err != nil {
+		return nil, errors.New("invalid PF reference token")
+	}
+	if !lease.OwnerLock {
+		active, err := legacyPFOwnerActive(lease.PID, info.ModTime())
+		if err != nil {
+			return nil, err
+		}
+		if active {
+			return nil, errors.New("previous PF owner is still active")
+		}
+	}
+	return &lease, nil
 }
 
 func pfCommand(ctx context.Context, args ...string) ([]byte, error) {
@@ -46,7 +111,7 @@ func pfDigest(ctx context.Context) (string, error) {
 // ReconcilePF restores the managed anchor only when PF has removed all of its
 // rules. If another owner has changed the anchor, it refuses to overwrite it.
 func (l *PFLease) ReconcilePF(ctx context.Context, rules string) (bool, error) {
-	if l == nil || l.path == "" || l.Digest == "" {
+	if l == nil || l.lock == nil || l.Digest == "" {
 		return false, errors.New("invalid PF lease")
 	}
 	digest, err := pfDigest(ctx)
@@ -108,6 +173,21 @@ func LoadPF(ctx context.Context, c PFConfig, dir string) (*PFLease, error) {
 	if os.Geteuid() != 0 {
 		return nil, errors.New("transparent PF management requires the configured administrator service")
 	}
+	lock, e := lockPF(pfLockPath)
+	if e != nil {
+		return nil, e
+	}
+	keepLock := false
+	defer func() {
+		if !keepLock {
+			_ = lock.Close()
+		}
+	}()
+	leasePath := filepath.Join(dir, "pf-lease.json")
+	previous, e := readStoppedPFLease(leasePath)
+	if e != nil {
+		return nil, e
+	}
 	root, e := pfCommand(ctx, "-sr")
 	if e != nil || !strings.Contains(string(root), `anchor "com.apple/*"`) {
 		return nil, errors.New("root filter anchor does not reach com.apple/*")
@@ -115,20 +195,6 @@ func LoadPF(ctx context.Context, c PFConfig, dir string) (*PFLease, error) {
 	nat, e := pfCommand(ctx, "-sn")
 	if e != nil || !strings.Contains(string(nat), `rdr-anchor "com.apple/*"`) {
 		return nil, errors.New("root rdr anchor does not reach com.apple/*")
-	}
-	leasePath := filepath.Join(dir, "pf-lease.json")
-	var previous PFLease
-	hasPrevious := false
-	if b, e := os.ReadFile(leasePath); e == nil {
-		if json.Unmarshal(b, &previous) != nil {
-			return nil, errors.New("invalid previous PF lease")
-		}
-		if process, e := os.FindProcess(previous.PID); e == nil && previous.PID != os.Getpid() {
-			if e := process.Signal(syscall.Signal(0)); e == nil || errors.Is(e, syscall.EPERM) {
-				return nil, errors.New("previous PF owner is still active")
-			}
-		}
-		hasPrevious = true
 	}
 	filter, e := pfCommand(ctx, "-a", "com.apple/surge-controller", "-sr")
 	if e != nil {
@@ -140,7 +206,7 @@ func LoadPF(ctx context.Context, c PFConfig, dir string) (*PFLease, error) {
 	}
 	if strings.Contains(string(filter), "block ") || strings.Contains(string(filter), "pass ") || strings.Contains(string(translations), "rdr on") {
 		digest, e := pfDigest(ctx)
-		if e != nil || !hasPrevious || digest != previous.Digest {
+		if e != nil || previous == nil || digest != previous.Digest {
 			return nil, errors.New("PF anchor has an unrecognized owner; refusing to replace it")
 		}
 	}
@@ -173,27 +239,41 @@ func LoadPF(ctx context.Context, c PFConfig, dir string) (*PFLease, error) {
 	if _, e := strconv.ParseUint(token, 10, 64); e != nil {
 		return nil, errors.New("PF enable reference token missing")
 	}
-	l := &PFLease{Token: token, PID: os.Getpid(), path: leasePath}
+	l := &PFLease{Token: token, PID: os.Getpid(), OwnerLock: true, path: leasePath}
 	if _, e = pfCommand(ctx, "-a", "com.apple/surge-controller", "-f", name); e != nil {
 		_, _ = pfCommand(ctx, "-X", token)
 		return nil, e
 	}
 	l.Digest, e = pfDigest(ctx)
 	if e != nil {
-		_ = l.Close()
+		_ = l.release()
 		return nil, e
 	}
 	b, _ := json.Marshal(l)
 	if e = os.WriteFile(leasePath, b, 0600); e != nil {
-		_ = l.Close()
+		_ = l.release()
 		return nil, e
 	}
-	if hasPrevious && previous.Token != "" {
+	if previous != nil {
 		_, _ = pfCommand(ctx, "-X", previous.Token)
 	}
+	l.lock = lock
+	keepLock = true
 	return l, nil
 }
+
 func (l *PFLease) Close() error {
+	if l.lock == nil {
+		return nil
+	}
+	defer func() {
+		_ = l.lock.Close()
+		l.lock = nil
+	}()
+	return l.release()
+}
+
+func (l *PFLease) release() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if l.Digest != "" {
@@ -218,31 +298,14 @@ func CleanupPF(dir string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("PF cleanup requires administrator privileges")
 	}
-	path := filepath.Join(dir, "pf-lease.json")
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return errors.New("invalid private PF lease file")
-	}
-	b, err := os.ReadFile(path)
+	lock, err := lockPF(pfLockPath)
 	if err != nil {
 		return err
 	}
-	var lease PFLease
-	if json.Unmarshal(b, &lease) != nil || lease.PID < 1 || lease.Digest == "" {
-		return errors.New("invalid persisted PF owner")
+	defer lock.Close()
+	lease, err := readStoppedPFLease(filepath.Join(dir, "pf-lease.json"))
+	if err != nil || lease == nil {
+		return err
 	}
-	if _, err := strconv.ParseUint(lease.Token, 10, 64); err != nil {
-		return errors.New("invalid PF reference token")
-	}
-	process, err := os.FindProcess(lease.PID)
-	if err == nil {
-		if err := process.Signal(syscall.Signal(0)); err == nil || errors.Is(err, syscall.EPERM) {
-			return errors.New("PF owner is still active")
-		}
-	}
-	lease.path = path
-	return lease.Close()
+	return lease.release()
 }

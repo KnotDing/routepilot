@@ -139,6 +139,13 @@ en0/bridge100 list reflects this Mac's observed bridge topology, not an assumed
 universal macOS setup. PF enable references use `pfctl -E`/`-X TOKEN`; removing
 this component must not disable PF globally.
 
+The Controller holds a system-wide file lock while managing its PF anchor.
+Startup and uninstall cleanup acquire the same lock before inspecting a saved
+lease. macOS releases the lock when its holder exits, so PID reuse does not
+block recovery. For leases written by older Controllers, a live process that
+started after the lease file was last written is treated as a reused PID.
+Recovery still verifies the digest before replacing or flushing existing rules.
+
 The service periodically checks the digest of its owned anchor. If the anchor
 has been emptied, it reloads the generated rules and updates the private lease
 digest; if any rules remain but the digest changed, it leaves them untouched,

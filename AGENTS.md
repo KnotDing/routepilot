@@ -180,6 +180,36 @@
 - 保留的无关改动：无。
 - 下一步与依赖：记录本次交接更新并双推；不移动已发布 beta.12 标签。
 
+## 任务交接（2026-12-08，v1.0.5-beta.13 发布）
+
+- 目标与验收条件：发布 PF 租约 PID 复用及离线后台修复，核验双仓库、GitHub 回归、两边发布工作流和附件。
+- 当前状态：发布进行中；双仓库 main 均为 `d7cb4b12fefc33cd8d4dd5e66255bf0426fd2347`，beta.13 标签尚未存在。独立临时克隆基于该提交应用修订候选，原 checkout 的未提交工作保留。
+- 已完成与修改文件：PF 所有权、后台离线修复、双语文案、架构说明和 beta.13 版本及发行说明；源码 build 126，正式 skill 保持 v1.0.4。
+- 验证：`go test -race ./internal/dnsserver ./internal/softwareupdate` 通过；历史候选前端测试 39 文件 / 208 项、Swift 类型检查、ZIP 检查通过。DMG 曾因本机 hdiutil 设备不可用失败；真实 PF 接管及离线修复尚未现场验收。
+- 已发布：尚无；后续核对 GitHub 回归和两边 Release / 附件，完成后更新本交接及最近已核验发布。
+- 保留的无关改动：原 checkout 未提交工作未被覆盖。
+- 下一步与依赖：完成候选检查，提交并双推 main 与注释标签；等待两边 workflow，下载校验附件和版本。
+
+## 任务交接（2026-12-07，v1.0.5-beta.13 候选）
+
+- 目标与验收条件：发布透明 DNS 的 PF 租约 PID 复用修复，核对双仓库 main / 注释标签、GitHub 回归、两边的发布工作流和全部制品。
+- 当前状态：候选已准备，双仓库发布受阻。Gitea main 为 `d7cb4b12fefc33cd8d4dd5e66255bf0426fd2347`，最新标签是 `v1.0.5-beta.12`；本机原 checkout 在 `b3d71c2`。候选基于已逐项核对 530 个文件 blob 和模式的 Gitea main 源码，GitHub 最新引用仍需核对。
+- 已完成与修改文件：`internal/dnsserver/pf_control.go`、`pf_darwin.go`、`pf_other.go` 与 `pf_control_darwin_test.go` 实现并验证共享文件锁及旧租约兼容，双语错误和架构说明已同步。当前候选补丁包括 `internal/buildinfo/release.json`、README 和测试版发行说明，版本为 `1.0.5-beta.13 / build 125`。正式 skill 仍指向 `v1.0.4`。
+- 验证：候选版 `make frontend-test` 39 文件 / 208 项通过，`go vet ./...` 与 `go test -race ./internal/dnsserver -run 'Test(PF|ReadStoppedPFLease)' -count=1 -v` 通过。管理页面及 App / Go 二进制已编译。本地 ZIP 解包完整，App / 后台 / CLI 版本和 ad-hoc 签名已核对。完整 `make package package-check` 在 DMG 生成阶段因 `hdiutil: create failed - 设备未配置` 中断，最小 DMG 同样失败。未执行完整网络回归或真实 PF 接管，本机现用 App / 后台未安装和重启。
+- 已发布：无。当前会话的本机 `.git` 只读，Git SSH 无法解析两边的主机，GitHub CLI 无认证。未创建提交或标签，未推送任一仓库，未触发发布流程。
+- 保留的无关改动：无。
+- 下一步与依赖：在可写 Git 元数据、可连接两端的环境核对最新 main、标签和版本，应用 `artifacts/releases/v1.0.5-beta.13/beta.13-candidate.patch`，再按双仓库门禁发布。ZIP 仅供本地验证，完整流程使用 CI 生成制品。
+
+## 任务交接（2026-12-07，v1.0.5-beta.13 修订包）
+
+- 目标与验收条件：解决只替换 App 后，已安装后台因旧 PF 租约反复启动失败、无法应用 Beta.13 修复的情况。
+- 当前状态：用户确认故障后台为 `1.0.5-beta.12 / build 51`，App 与随附后台为 `1.0.5-beta.13 / build 125`。launchd 反复以状态码 1 退出，日志为 `previous PF owner is still active`。原覆盖入口要求旧后台正在运行，且版本对话框依赖后台响应。
+- 已完成与修改文件：`internal/softwareupdate/repair.go` 和 `worker.go` 支持按固定 launchd job 覆盖反复退出的后台，继续验证新后台就绪并在失败时回滚。`native/main.swift` 在本机后台离线时提供管理员授权修复入口，使用修订 App 随附的命令，绕过旧更新助手对运行中后台的要求。双语及 README 已同步。
+- 验证：Go 目标包竞态测试覆盖无 PID、重启时 PID 变化、回滚和 PF 租约，`go vet` 与 Swift 类型检查通过。本地修订 ZIP 为 `1.0.5-beta.13 / build 126`，解包、签名、版本和资源检查通过。DMG 仍因本机 `hdiutil` 设备不可用无法生成。
+- 已发布：无。修订候选补丁为 `artifacts/releases/v1.0.5-beta.13/beta.13-offline-repair.patch`，替代前一候选补丁作为后续发布输入。
+- 保留的无关改动：无。
+- 下一步与依赖：故障 Mac 需以管理员身份用修订 App 执行覆盖，再检查服务就绪与真实 PF 路径。当前会话未替换现用 App 或后台。远端发布仍按双仓库门禁执行。
+
 ## 最近已核验发布（更新于 2026-11-12）
 
 - 最新完整核验测试版为 `v1.0.5-beta.12`，标签指向 `bcffdbdf4fd82d2f6f748fc60521f8ef582e05a6`，注释标签对象为 `ea4410c1a750affa305c734cbb0aa6a40b0e3827`；App / 后台 build 51。beta.11 因编译失败保留为不可移动的失败标签。最新完整核验正式版仍为 `v1.0.4`，标签指向 `6d336a770028a18690914eeaf2733cdd42e86ed3`，注释标签对象为 `cd460ac01058ff470afdd5fb9762a6f56e208219`。`v1.0.4-beta.29` 为误基准历史发布，不移动标签。后续交接文档提交不移动发布标签。
