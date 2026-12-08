@@ -183,12 +183,12 @@
 ## 任务交接（2026-12-08，v1.0.5-beta.13 发布）
 
 - 目标与验收条件：发布 PF 租约 PID 复用及离线后台修复，核验双仓库、GitHub 回归、两边发布工作流和附件。
-- 当前状态：发布进行中；双仓库 main 均为 `d7cb4b12fefc33cd8d4dd5e66255bf0426fd2347`，beta.13 标签尚未存在。独立临时克隆基于该提交应用修订候选，原 checkout 的未提交工作保留。
+- 当前状态：已完成。发布提交 `7d5bb788994d50c845aa8cf3ba2af15abf75634b`；注释标签对象 `b6b654676b66039299b31fa0da651f8ac66a6a2c`，两仓库一致。原 checkout 的未提交工作保留。
 - 已完成与修改文件：PF 所有权、后台离线修复、双语文案、架构说明和 beta.13 版本及发行说明；源码 build 126，正式 skill 保持 v1.0.4。
-- 验证：`go test -race ./internal/dnsserver ./internal/softwareupdate` 通过；历史候选前端测试 39 文件 / 208 项、Swift 类型检查、ZIP 检查通过。DMG 曾因本机 hdiutil 设备不可用失败；真实 PF 接管及离线修复尚未现场验收。
-- 已发布：尚无；后续核对 GitHub 回归和两边 Release / 附件，完成后更新本交接及最近已核验发布。
-- 保留的无关改动：原 checkout 未提交工作未被覆盖。
-- 下一步与依赖：完成候选检查，提交并双推 main 与注释标签；等待两边 workflow，下载校验附件和版本。
+- 验证：独立克隆执行 `go test -race ./internal/dnsserver ./internal/softwareupdate`、`npm --prefix web run build`、`go vet ./...`、`go build ./...` 均通过。此前候选前端测试 39 文件 / 208 项、Swift 类型检查、ZIP 检查通过。本机 DMG 构建曾因 hdiutil 设备不可用失败；真实 PF 接管及离线修复未现场验收。
+- 已发布：GitHub 回归 [48028451802](https://github.com/KnotDing/routepilot/actions/runs/48028451802)、GitHub Release [48028464526](https://github.com/KnotDing/routepilot/actions/runs/48028464526) 与 [Gitea Release 2291](https://gitea.knotding.com/knot/routepilot/actions/runs/2291) 成功，Gitea 复用 GitHub 制品。[GitHub Release](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.13) 与 [Gitea Release](https://gitea.knotding.com/knot/routepilot/releases/tag/v1.0.5-beta.13) 均为非草稿测试版，各有 DMG、ZIP、SHA256SUMS；六项附件下载且两边逐字节一致，SHA256、ZIP、签名及 DMG 校验通过。App 与后台均为 `1.0.5-beta.13 / build 52`。检查文件暂存于 `/private/tmp/routepilot-beta13-assets/`。
+- 保留的无关改动：原 checkout 未提交工作未被覆盖；未安装或重启现用环境。
+- 下一步与依赖：真实故障 Mac 的管理员修复及 PF 路径仍需现场验收；不移动发布标签。
 
 ## 任务交接（2026-12-07，v1.0.5-beta.13 候选）
 
@@ -211,6 +211,8 @@
 - 下一步与依赖：故障 Mac 需以管理员身份用修订 App 执行覆盖，再检查服务就绪与真实 PF 路径。当前会话未替换现用 App 或后台。远端发布仍按双仓库门禁执行。
 
 ## 最近已核验发布（更新于 2026-11-12）
+
+- 2026-12-08：最新完整核验测试版为 `v1.0.5-beta.13`（`7d5bb78`，App / 后台 build 52）；双仓库回归、发布工作流及附件核验见上方交接。以下 beta.12 记录为此前快照。
 
 - 最新完整核验测试版为 `v1.0.5-beta.12`，标签指向 `bcffdbdf4fd82d2f6f748fc60521f8ef582e05a6`，注释标签对象为 `ea4410c1a750affa305c734cbb0aa6a40b0e3827`；App / 后台 build 51。beta.11 因编译失败保留为不可移动的失败标签。最新完整核验正式版仍为 `v1.0.4`，标签指向 `6d336a770028a18690914eeaf2733cdd42e86ed3`，注释标签对象为 `cd460ac01058ff470afdd5fb9762a6f56e208219`。`v1.0.4-beta.29` 为误基准历史发布，不移动标签。后续交接文档提交不移动发布标签。
 - 正式发布提交的 GitHub 回归 [run 38844597375](https://github.com/KnotDing/routepilot/actions/runs/38844597375) 与完整 [Release run 38844625516](https://github.com/KnotDing/routepilot/actions/runs/38844625516) 成功；[Gitea run 2109](https://gitea.knotding.com/knot/routepilot/actions/runs/2109) 成功复用 GitHub 制品，macOS 回退任务跳过。发布提交及注释标签对象已核对双仓库一致。
