@@ -183,12 +183,12 @@
 ## 任务交接（2026-12-09，v1.0.5-beta.14）
 
 - 目标与验收条件：发布 API 路由差异更新及 DNS 拦截单地址补全；核验双仓库、GitHub 回归、两边发布工作流和附件。
-- 当前状态：进行中。候选以双仓库一致的 `96ab47e5584b8dc49f7b816dd4ad50ed92c98d89` 为基线，beta.14 标签此前均不存在。
+- 当前状态：已发布并核验。发布提交 `d26012af18dee2a8b9c74c14568644b4e5abf314`；双仓库注释标签对象 `24e9abeeccadf6dcd2b206dd2b65d016c86c6d58`，均指向该提交。
 - 已完成与修改文件：`internal/routingapi/openwrt.go` 对同类型变更原位更新，覆盖差异更新；`internal/config/config.go` 对单地址补全主机前缀，配套 API 测试和文档。版本为 `1.0.5-beta.14 / build 127`，正式 skill 保持 v1.0.4。
-- 验证：独立检出 `GOCACHE=/private/tmp/routepilot-task-go-cache go test -race ./internal/routingapi ./internal/config ./internal/api`、`npm --prefix web run build`、`go build ./...`、`go vet ./...` 通过；真实网关验收未执行。
-- 已发布：无；提交、双推、标签、工作流及制品核验待完成。
+- 验证：独立检出 `GOCACHE=/private/tmp/routepilot-task-go-cache go test -race ./internal/routingapi ./internal/config ./internal/api`、`npm --prefix web run build`、`go build ./...`、`go vet ./...` 通过。GitHub 完整回归首次因 `TestMonitoringFullCheckpointRecoveryClearsPersistenceError` 持久化超时失败；本机该单项 race 重复三次通过，同一 GitHub 完整回归重跑通过，但首次超时诱因未确认。真实网关验收未执行。
+- 已发布：[GitHub Release](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.14) 与 [Gitea Release](https://gitea.knotding.com/knot/routepilot/releases/tag/v1.0.5-beta.14) 为非草稿测试版；[GitHub 回归 48246326318](https://github.com/KnotDing/routepilot/actions/runs/48246326318) 第二次运行成功，前端 39 文件 / 208 项通过；[GitHub Release 48246339524](https://github.com/KnotDing/routepilot/actions/runs/48246339524) 与 [Gitea Release 2294](https://gitea.knotding.com/knot/routepilot/actions/runs/2294) 成功，Gitea 复用 GitHub 制品。两边各有 DMG、ZIP、SHA256SUMS 三项非空附件；六项已下载且逐字节一致，两边 SHA256SUMS、ZIP 完整性、App 签名及 DMG 校验通过。App / 后台 / CLI 为 `1.0.5-beta.14 / build 53`；附件在 `/private/tmp/routepilot-beta14-assets/`。
 - 保留的无关改动：原 checkout 中先前的 PF / 离线修复等未提交改动未覆盖。
-- 下一步与依赖：完成候选测试，推送双仓库及注释标签，核验发布门禁与附件。
+- 下一步与依赖：不移动已发布标签；如监控持久化超时再次出现，排查数据库检查点与运行环境负载。未安装、升级或重启现用环境。
 
 ## 任务交接（2026-12-08，v1.0.5-beta.13 发布）
 
@@ -221,6 +221,8 @@
 - 下一步与依赖：故障 Mac 需以管理员身份用修订 App 执行覆盖，再检查服务就绪与真实 PF 路径。当前会话未替换现用 App 或后台。远端发布仍按双仓库门禁执行。
 
 ## 最近已核验发布（更新于 2026-11-12）
+
+- 2026-12-09：最新已核验测试版为 `v1.0.5-beta.14`（`d26012a`，App / 后台 / CLI build 53），双仓库发布与回归重试证据见上方交接。首次回归中监控持久化超时的具体诱因未确认。
 
 - 2026-12-08：最新完整核验测试版为 `v1.0.5-beta.13`（`7d5bb78`，App / 后台 build 52）；双仓库回归、发布工作流及附件核验见上方交接。以下 beta.12 记录为此前快照。
 
