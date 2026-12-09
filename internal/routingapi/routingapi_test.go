@@ -93,6 +93,14 @@ func (s *ubusServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(s.sections, section)
 		s.record("uci.delete %s", section)
 		write(map[string]any{"result": []any{0, map[string]any{}}})
+	case "uci.set":
+		section, _ := params["section"].(string)
+		values, _ := params["values"].(map[string]any)
+		for k, v := range values {
+			s.sections[section][k] = v
+		}
+		s.record("uci.set %s", section)
+		write(map[string]any{"result": []any{0, map[string]any{}}})
 	case "uci.commit":
 		s.record("uci.commit")
 		write(map[string]any{"result": []any{0, map[string]any{}}})
@@ -101,6 +109,33 @@ func (s *ubusServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(map[string]any{"result": []any{0, map[string]any{}}})
 	default:
 		write(map[string]any{"result": []any{6}})
+	}
+}
+
+func TestOpenWrtReconcileOnlyChangesDifferentRoutes(t *testing.T) {
+	server := newUbusServer()
+	httpServer := httptest.NewServer(server)
+	defer httpServer.Close()
+	m, err := New(openWrtConfig(httpServer.URL), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	old := []bgp.Advertisement{advertisement("192.0.2.0/24", "10.0.0.1", "manual"), advertisement("198.51.100.0/24", "10.0.0.1", "manual"), advertisement("203.0.113.0/24", "10.0.0.1", "manual")}
+	if err := m.Reconcile(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	server.requests = nil
+	next := []bgp.Advertisement{old[0], advertisement("198.51.100.0/24", "10.0.0.2", "manual"), advertisement("10.20.0.0/16", "10.0.0.1", "manual")}
+	if err := m.Reconcile(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	requests := strings.Join(server.requests, "\n")
+	unchanged := openWrtSection(RouteName("manual", old[0].Prefix))
+	updated := openWrtSection(RouteName("manual", old[1].Prefix))
+	removed := openWrtSection(RouteName("manual", old[2].Prefix))
+	if strings.Contains(requests, "uci.delete "+unchanged) || strings.Contains(requests, "uci.set "+unchanged) || strings.Contains(requests, "uci.add "+unchanged) || strings.Contains(requests, "uci.delete "+updated) || !strings.Contains(requests, "uci.set "+updated) || !strings.Contains(requests, "uci.delete "+removed) {
+		t.Fatalf("unexpected route changes: %s", requests)
 	}
 }
 

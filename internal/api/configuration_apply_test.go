@@ -101,6 +101,28 @@ func assertDurableSubmission(t *testing.T, d config.Document, tc struct {
 	}
 }
 
+func TestInterceptionAddressShorthandAndDuplicate(t *testing.T) {
+	for _, tc := range []struct{ address, prefix string }{
+		{"192.0.2.53", "192.0.2.53/32"},
+		{"2001:db8::53", "2001:db8::53/128"},
+	} {
+		t.Run(tc.address, func(t *testing.T) {
+			s := &durableService{routeService: routeService{doc: config.Default()}}
+			a := &API{Service: s}
+			body, _ := json.Marshal(map[string]any{"prefix": tc.address})
+			w := httptest.NewRecorder()
+			a.Handler().ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/dns/interception", bytes.NewReader(body)))
+			if w.Code != 201 || len(s.doc.Interception) != 1 || s.doc.Interception[0].Prefix != tc.prefix {
+				t.Fatalf("status=%d document=%+v body=%s", w.Code, s.doc.Interception, w.Body.String())
+			}
+			s.doc.Interception = append(s.doc.Interception, config.Interception{ID: "duplicate", Prefix: tc.prefix})
+			if err := s.doc.Validate(); err == nil {
+				t.Fatal("duplicate address accepted")
+			}
+		})
+	}
+}
+
 func TestBackgroundOperationAcknowledgesBeforeWorkCompletes(t *testing.T) {
 	a := &API{}
 	finish := make(chan struct{})

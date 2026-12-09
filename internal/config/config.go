@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -243,6 +244,24 @@ type Interception struct {
 	Prefix  string `json:"prefix"`
 	Enabled bool   `json:"enabled"`
 }
+
+// UnmarshalJSON accepts a host address as shorthand while keeping stored and
+// runtime interception routes in the same canonical CIDR form.
+func (r *Interception) UnmarshalJSON(data []byte) error {
+	type plain Interception
+	var value plain
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	if addr, err := netip.ParseAddr(value.Prefix); err == nil && addr.Zone() == "" {
+		value.Prefix = netip.PrefixFrom(addr, addr.BitLen()).String()
+	}
+	*r = Interception(value)
+	return nil
+}
+
 type Override struct {
 	ID          string         `json:"id"`
 	Domain      string         `json:"domain"`

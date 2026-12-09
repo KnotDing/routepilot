@@ -266,17 +266,23 @@ func (o *openWrt) sync(ctx context.Context, desired []desiredRoute) ([]RouteStat
 		if sectionMatches(sections[section], d) {
 			continue
 		}
-		if _, exists := sections[section]; exists {
+		facts := routeFactsFor(d.adv.Prefix, d.adv.NextHop)
+		if current, exists := sections[section]; exists && current.Type != facts.routeType {
 			if _, err := o.call(ctx, o.session, "uci", "delete", map[string]any{"config": "network", "section": section}); err != nil {
 				return nil, err
 			}
 		}
-		facts := routeFactsFor(d.adv.Prefix, d.adv.NextHop)
 		values := map[string]any{"target": facts.target, "gateway": d.adv.NextHop}
 		if facts.netmask != "" {
 			values["netmask"] = facts.netmask
 		}
-		if _, err := o.call(ctx, o.session, "uci", "add", map[string]any{"config": "network", "type": facts.routeType, "name": section, "values": values}); err != nil {
+		method := "add"
+		params := map[string]any{"config": "network", "type": facts.routeType, "name": section, "values": values}
+		if current, exists := sections[section]; exists && current.Type == facts.routeType {
+			method = "set"
+			params = map[string]any{"config": "network", "section": section, "values": values}
+		}
+		if _, err := o.call(ctx, o.session, "uci", method, params); err != nil {
 			return nil, err
 		}
 		changed = true

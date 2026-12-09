@@ -22,9 +22,9 @@ RoutePilot 是一款 macOS 状态栏应用：向 Surge 查询分流策略，为 
 </p>
 <p align="center"><sub>管理界面预览 · 3840 × 2160 · 页面中的指标、地址和事件均为虚构示例数据</sub></p>
 
-## v1.0.5-beta.13 测试版
+## v1.0.5-beta.14 测试版
 
-修复后台退出后，原 PID 被其他进程复用时透明 DNS 无法接管 PF 锚点的问题。启动接管和卸载清理都适用。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.13.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.13)。
+优化 API 路由更新，OpenWrt 同类型路由原位修改；DNS 拦截支持直接输入单个 IP 地址。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.14.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.14)。
 
 ## v1.0.4 更新
 
@@ -108,7 +108,7 @@ RoutePilot 处理被送到它的 DNS 请求并发布受管理路由；普通应�
 | ② Surge | 核对 CLI、Fake-IP DNS、Fake-IP 网段和各地址族下一跳。IPv4 下一跳可留空，自动探测 Surge VM 地址；IPv6 按需填写。常驻后台以 root 运行时，CLI 降权到桌面用户，也可指定 Surge 用户。 |
 | ③ 防止回流 | 在网关设置高优先级源策略，让 Controller 的上游请求走不含拦截路由的 WAN 路径。固定本机出口接口不能替代网关策略，验证后再确认绕行。 |
 | ④ 路由 | 在「设置 → 路由」选择后端和分流模式。BGP 邻居可复用全局 ASN、Router ID；Fake-IP 下一跳指向 Surge，DNS 拦截下一跳指向 Controller。 |
-| ⑤ 透明拦截 | 添加解析器前缀、实际接收接口和具体监听地址（建议端口 1054）。需要 PF 权限，根规则须可到达 `com.apple/*`；应用仅管理自己的锚点。 |
+| ⑤ 透明拦截 | 添加解析器前缀、实际接收接口和具体监听地址（建议端口 1054）。单个 IPv4 / IPv6 地址可省略 `/32` / `/128`，后台会自动补全。需要 PF 权限，根规则须可到达 `com.apple/*`；应用仅管理自己的锚点。 |
 | ⑥ 切换流量 | 关闭 Surge 的全量 `hijack-dns = *:53`，保留原有 `dns-server`。客户端请求应先经过正常网关；仅更改上游 DNS 无法改变被 Surge 抢先接收的路径。 |
 | ⑦ 核对结果 | 检查 BGP 邻居、Adj-RIB-Out、稳定等待，以及网关 RIB / FIB 和实际包路径；Static 模式需在网关手动安装；DNS 拦截路由在「DNS 拦截」页点击按钮确认，立即保存，已确认时按钮置灰。 |
 

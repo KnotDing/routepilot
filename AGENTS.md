@@ -180,6 +180,16 @@
 - 保留的无关改动：无。
 - 下一步与依赖：记录本次交接更新并双推；不移动已发布 beta.12 标签。
 
+## 任务交接（2026-12-09，v1.0.5-beta.14）
+
+- 目标与验收条件：发布 API 路由差异更新及 DNS 拦截单地址补全；核验双仓库、GitHub 回归、两边发布工作流和附件。
+- 当前状态：进行中。候选以双仓库一致的 `96ab47e5584b8dc49f7b816dd4ad50ed92c98d89` 为基线，beta.14 标签此前均不存在。
+- 已完成与修改文件：`internal/routingapi/openwrt.go` 对同类型变更原位更新，覆盖差异更新；`internal/config/config.go` 对单地址补全主机前缀，配套 API 测试和文档。版本为 `1.0.5-beta.14 / build 127`，正式 skill 保持 v1.0.4。
+- 验证：独立检出 `GOCACHE=/private/tmp/routepilot-task-go-cache go test -race ./internal/routingapi ./internal/config ./internal/api`、`npm --prefix web run build`、`go build ./...`、`go vet ./...` 通过；真实网关验收未执行。
+- 已发布：无；提交、双推、标签、工作流及制品核验待完成。
+- 保留的无关改动：原 checkout 中先前的 PF / 离线修复等未提交改动未覆盖。
+- 下一步与依赖：完成候选测试，推送双仓库及注释标签，核验发布门禁与附件。
+
 ## 任务交接（2026-12-08，v1.0.5-beta.13 发布）
 
 - 目标与验收条件：发布 PF 租约 PID 复用及离线后台修复，核验双仓库、GitHub 回归、两边发布工作流和附件。
