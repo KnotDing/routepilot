@@ -183,12 +183,12 @@
 ## 任务交接（2026-12-14，v1.0.5-beta.15）
 
 - 目标与验收条件：发布 DNS 拦截地址热更新修复；核验双仓库、GitHub 回归、两边发布工作流和附件。
-- 当前状态：进行中。候选基于两仓库一致的 `9c96ceeff6bfb3ef923df6660799a869745d97fe`；beta.15 标签未使用。
+- 当前状态：已发布并核验。发布提交 `679d8dd5cb71fa6513888c1b412a3fcf65022a97`，注释标签对象 `81e00547c54066cbec2bdec9e62ac6ef2ad33a29`，双仓库一致。
 - 已完成与修改文件：DNS 拦截地址单独变化时原位更新受管 PF 和路由声明，保留 DNS 监听；涉及 `internal/app`、`internal/dnsserver/pf_control.go`、测试和配置应用文档。复杂组合变更保留协调恢复。版本 `1.0.5-beta.15 / build 128`；正式 skill 仍指向 v1.0.4。
 - 验证：独立检出 `npm --prefix web run build`、`GOCACHE=/private/tmp/routepilot-current-go go build ./...`、`go vet ./...`、`go test -race ./internal/app ./internal/dnsserver ./internal/routingapi` 通过；后续协调恢复判断和 PF 失败处理的目标竞态测试通过。未对真实 PF / UniFi 网关现场验收。
-- 已发布：无；提交、双推、标签、工作流及附件核验待完成。
+- 已发布：[GitHub Release](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.15) 与 [Gitea Release](https://gitea.knotding.com/knot/routepilot/releases/tag/v1.0.5-beta.15) 均为非草稿测试版。[GitHub 回归 49193585548](https://github.com/KnotDing/routepilot/actions/runs/49193585548)、[GitHub Release 49193594737](https://github.com/KnotDing/routepilot/actions/runs/49193594737) 和 [Gitea Release 2305](https://gitea.knotding.com/knot/routepilot/actions/runs/2305) 成功；Gitea 复用 GitHub 制品、回退跳过。两边各有 DMG、ZIP、SHA256SUMS，六项已下载且双边逐字节一致；SHA256、ZIP 完整性、App 签名和 DMG 校验通过。App / 后台 / CLI 均为 `1.0.5-beta.15 / build 54`；附件位于 `/private/tmp/routepilot-beta15-assets/`。
 - 保留的无关改动：原 checkout 的历史未提交变更保留，未安装或重启现用环境。
-- 下一步与依赖：完成候选检查，推送双仓库及注释标签，核验发布门禁与附件。
+- 下一步与依赖：在用户授权的现场验证真实 PF 和 UniFi 路由增删及未变化条目；不移动已发布标签。发布不等于安装或升级。
 
 ## 任务交接（2026-12-09，v1.0.5-beta.14）
 
@@ -231,6 +231,8 @@
 - 下一步与依赖：故障 Mac 需以管理员身份用修订 App 执行覆盖，再检查服务就绪与真实 PF 路径。当前会话未替换现用 App 或后台。远端发布仍按双仓库门禁执行。
 
 ## 最近已核验发布（更新于 2026-11-12）
+
+- 2026-12-14：最新已核验测试版为 `v1.0.5-beta.15`（`679d8dd`，App / 后台 / CLI build 54）；双仓库发布、完整回归与附件证据见上方交接。真实 PF / UniFi 路径尚未现场验收。
 
 - 2026-12-09：最新已核验测试版为 `v1.0.5-beta.14`（`d26012a`，App / 后台 / CLI build 53），双仓库发布与回归重试证据见上方交接。首次回归中监控持久化超时的具体诱因未确认。
 
