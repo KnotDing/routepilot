@@ -7,6 +7,7 @@ import (
 	"github.com/miekg/dns"
 	"net"
 	"reflect"
+	"strings"
 	"surge-controller/internal/bgp"
 	"surge-controller/internal/config"
 	"surge-controller/internal/state"
@@ -40,6 +41,9 @@ func TestConfigurationModuleDependencies(t *testing.T) {
 		{"manual route", func(d *config.Document) {
 			d.Routes = []config.Route{{ID: "r", Prefix: "10.20.0.0/16", NextHop: "127.0.0.1", Enabled: true}}
 		}, false, false, true},
+		{"DNS interception route", func(d *config.Document) {
+			d.Interception = []config.Interception{{ID: "dns", Prefix: "192.0.2.53/32", Enabled: true}}
+		}, false, false, true},
 		{"log level", func(d *config.Document) { d.Settings.Logging.Level = "debug" }, false, false, false},
 		{"notification", func(d *config.Document) { d.Settings.Notifications.Enabled = true }, false, false, false},
 		{"management security", func(d *config.Document) { d.Settings.Security.SessionMinutes++ }, false, false, false},
@@ -61,6 +65,84 @@ func TestConfigurationModuleDependencies(t *testing.T) {
 	next.Settings.BGP.LocalASN++
 	if impact := configurationChanges(disabled, next); impact.DNS || impact.BGP {
 		t.Fatalf("unused BGP settings restarted a module: %+v", impact)
+	}
+	combined := old.Clone()
+	combined.Interception = []config.Interception{{ID: "dns", Prefix: "192.0.2.53/32", Enabled: true}}
+	combined.Settings.Surge.NextHop4 = "127.0.0.2"
+	if impact := configurationChanges(old, combined); !impact.DNS || !impact.Gate {
+		t.Fatalf("combined interception and gate update must use coordinated recovery: %+v", impact)
+	}
+}
+
+type testPFLease struct {
+	rules string
+	err   error
+}
+
+func (p *testPFLease) ReconcilePF(context.Context, string) (bool, error) { return false, nil }
+func (p *testPFLease) ReplacePF(_ context.Context, rules string) error {
+	if p.err != nil {
+		return p.err
+	}
+	p.rules = rules
+	return nil
+}
+func (p *testPFLease) Close() error { return nil }
+
+func TestInterceptionChangeKeepsDNSRuntimeAndAppliesPFRules(t *testing.T) {
+	a := fixtureApp(t)
+	rt := a.runtime
+	old := a.activeConfiguration()
+	old.Settings.DNS.InterceptionEnabled = true
+	old.Settings.DNS.Transparent = []string{"192.0.2.2:1054"}
+	old.Settings.DNS.IngressInterfaces = []string{"en0"}
+	old.Settings.DNS.EgressInterface = "en0"
+	old.Settings.DNS.Source4 = "192.0.2.2"
+	old.Settings.DNS.Gateway4 = "192.0.2.1"
+	old.Settings.DNS.BypassVerified = true
+	old.Interception = []config.Interception{{ID: "one", Prefix: "8.8.8.8/32", Enabled: true}}
+	if err := old.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := interceptionPFConfig(old).Rules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &testPFLease{}
+	rt.pfMu.Lock()
+	rt.pfLease, rt.pfRules = fake, rules
+	rt.pfMu.Unlock()
+	a.mu.Lock()
+	a.applied = old.Clone()
+	a.mu.Unlock()
+	rt.routes.UpdateDocument(old)
+	next := old.Clone()
+	next.Interception = append(next.Interception, config.Interception{ID: "two", Prefix: "1.1.1.1/32", Enabled: true})
+	if err := a.activateConfiguration(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+	if a.runtime != rt {
+		t.Fatal("interception update restarted DNS")
+	}
+	rt.pfMu.Lock()
+	newRules := fake.rules
+	rt.pfMu.Unlock()
+	if !strings.Contains(newRules, "8.8.8.8/32") || !strings.Contains(newRules, "1.1.1.1/32") {
+		t.Fatalf("unexpected PF rules: %s", newRules)
+	}
+	if !reflect.DeepEqual(a.activeConfiguration().Interception, next.Interception) {
+		t.Fatal("interception routes not applied")
+	}
+	failed := next.Clone()
+	failed.Interception = failed.Interception[:1]
+	rt.pfMu.Lock()
+	fake.err = errors.New("PF unavailable")
+	rt.pfMu.Unlock()
+	if err := a.activateConfiguration(context.Background(), failed); err == nil {
+		t.Fatal("PF failure was hidden")
+	}
+	if !reflect.DeepEqual(a.activeConfiguration().Interception, next.Interception) {
+		t.Fatal("failed PF update changed applied configuration")
 	}
 }
 

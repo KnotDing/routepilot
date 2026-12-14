@@ -22,9 +22,9 @@ RoutePilot 是一款 macOS 状态栏应用：向 Surge 查询分流策略，为 
 </p>
 <p align="center"><sub>管理界面预览 · 3840 × 2160 · 页面中的指标、地址和事件均为虚构示例数据</sub></p>
 
-## v1.0.5-beta.14 测试版
+## v1.0.5-beta.15 测试版
 
-优化 API 路由更新，OpenWrt 同类型路由原位修改；DNS 拦截支持直接输入单个 IP 地址。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.14.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.14)。
+单独修改 DNS 拦截地址时保持 DNS 监听运行，仅更新 PF 拦截规则和变更的路由，避免撤销并重建未变化的路由。详见 [测试版更新记录](.gitea/release-notes/v1.0.5-beta.15.md) · [下载测试版](https://github.com/KnotDing/routepilot/releases/tag/v1.0.5-beta.15)。
 
 ## v1.0.4 更新
 

@@ -149,6 +149,7 @@ type Runtime struct {
 	pendingDecisions                                 *decisionCacheSnapshot
 	responseOptimisticStats                          cache.OptimisticStats
 	routingMu                                        sync.RWMutex
+	pfMu                                             sync.Mutex
 	routingWake                                      chan struct{}
 	hosts                                            *localdns.Resolver
 	closeOnce                                        sync.Once
@@ -169,7 +170,7 @@ type Runtime struct {
 	wire                                             *resolver.WireTransport
 	server                                           *dnsserver.Server
 	pf                                               *dnsserver.PF
-	pfLease                                          *dnsserver.PFLease
+	pfLease                                          pfLease
 	pfRules                                          string
 	machine                                          *state.Machine
 	health                                           *state.Health
@@ -183,6 +184,12 @@ type Runtime struct {
 	realQueries, realErrors, fakeQueries, fakeErrors atomic.Uint64
 	latency                                          [8]atomic.Uint64
 	latencySum                                       atomic.Uint64
+}
+
+type pfLease interface {
+	ReconcilePF(context.Context, string) (bool, error)
+	ReplacePF(context.Context, string) error
+	Close() error
 }
 type App struct {
 	dhcp                  *dhcpserver.Service
@@ -579,20 +586,7 @@ func (a *App) buildRuntime(d config.Document, saved *decisionCacheSnapshot, resp
 			return nil, err
 		}
 		if s.DNS.InterceptionEnabled {
-			pc := dnsserver.PFConfig{IngressInterfaces: s.DNS.IngressInterfaces, EgressInterface: s.DNS.EgressInterface, Source4: s4, Source6: s6, Gateway4: parse(s.DNS.Gateway4), Gateway6: parse(s.DNS.Gateway6), SourcePortFirst: s.DNS.SourcePortFirst, SourcePortLast: s.DNS.SourcePortLast}
-			for _, r := range d.Interception {
-				if r.Enabled {
-					pc.Prefixes = append(pc.Prefixes, netip.MustParsePrefix(r.Prefix))
-				}
-			}
-			for _, b := range s.DNS.Transparent {
-				addr := netip.MustParseAddrPort(b)
-				if addr.Addr().Is4() {
-					pc.Listener4 = addr
-				} else {
-					pc.Listener6 = addr
-				}
-			}
+			pc := interceptionPFConfig(d)
 			rt.pfRules, err = pc.Rules()
 			if err != nil {
 				return nil, err
@@ -679,6 +673,7 @@ func (a *App) monitor(ctx context.Context, rt *Runtime) {
 	for {
 		begin := time.Now()
 		pfReady := true
+		rt.pfMu.Lock()
 		if rt.pfLease != nil {
 			pfCtx, pfCancel := context.WithTimeout(ctx, 3*time.Second)
 			restored, pfErr := rt.pfLease.ReconcilePF(pfCtx, rt.pfRules)
@@ -700,6 +695,7 @@ func (a *App) monitor(ctx context.Context, rt *Runtime) {
 				lastPFError = ""
 			}
 		}
+		rt.pfMu.Unlock()
 		restart := a.activeConfiguration().Settings.Surge.Restart.Effective()
 		probeTimeout := time.Duration(s.DNS.TimeoutMS)*time.Millisecond + time.Second
 		if restart.Enabled && len(restart.Groups)+len(restart.Nodes) > 0 {
@@ -1116,6 +1112,29 @@ func (a *App) activateConfiguration(ctx context.Context, d config.Document) (res
 		a.applied = d
 		a.mu.Unlock()
 	} else {
+		if impact.Interception && d.Settings.DNS.InterceptionEnabled {
+			rt := a.runtime
+			rules, err := interceptionPFConfig(d).Rules()
+			if err != nil {
+				return err
+			}
+			rt.pfMu.Lock()
+			if rt.pfLease == nil {
+				err = errors.New("transparent DNS PF lease is unavailable")
+			} else if rules != rt.pfRules {
+				err = rt.pfLease.ReplacePF(ctx, rules)
+				if err == nil {
+					rt.pfRules = rules
+				}
+			}
+			if err != nil {
+				rt.SetFault("PF anchor unavailable")
+			}
+			rt.pfMu.Unlock()
+			if err != nil {
+				return fmt.Errorf("DNS interception rules could not be applied: %w", err)
+			}
+		}
 		if impact.Routes {
 			rt := a.runtime
 			rt.routingMu.Lock()

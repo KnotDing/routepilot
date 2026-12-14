@@ -180,6 +180,16 @@
 - 保留的无关改动：无。
 - 下一步与依赖：记录本次交接更新并双推；不移动已发布 beta.12 标签。
 
+## 任务交接（2026-12-14，v1.0.5-beta.15）
+
+- 目标与验收条件：发布 DNS 拦截地址热更新修复；核验双仓库、GitHub 回归、两边发布工作流和附件。
+- 当前状态：进行中。候选基于两仓库一致的 `9c96ceeff6bfb3ef923df6660799a869745d97fe`；beta.15 标签未使用。
+- 已完成与修改文件：DNS 拦截地址单独变化时原位更新受管 PF 和路由声明，保留 DNS 监听；涉及 `internal/app`、`internal/dnsserver/pf_control.go`、测试和配置应用文档。复杂组合变更保留协调恢复。版本 `1.0.5-beta.15 / build 128`；正式 skill 仍指向 v1.0.4。
+- 验证：独立检出 `npm --prefix web run build`、`GOCACHE=/private/tmp/routepilot-current-go go build ./...`、`go vet ./...`、`go test -race ./internal/app ./internal/dnsserver ./internal/routingapi` 通过；后续协调恢复判断和 PF 失败处理的目标竞态测试通过。未对真实 PF / UniFi 网关现场验收。
+- 已发布：无；提交、双推、标签、工作流及附件核验待完成。
+- 保留的无关改动：原 checkout 的历史未提交变更保留，未安装或重启现用环境。
+- 下一步与依赖：完成候选检查，推送双仓库及注释标签，核验发布门禁与附件。
+
 ## 任务交接（2026-12-09，v1.0.5-beta.14）
 
 - 目标与验收条件：发布 API 路由差异更新及 DNS 拦截单地址补全；核验双仓库、GitHub 回归、两边发布工作流和附件。

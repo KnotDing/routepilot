@@ -165,6 +165,59 @@ func (l *PFLease) ReconcilePF(ctx context.Context, rules string) (bool, error) {
 	return true, nil
 }
 
+// ReplacePF updates only an anchor still owned by this lease. The caller must
+// serialize this with reconciliation and close.
+func (l *PFLease) ReplacePF(ctx context.Context, rules string) error {
+	return l.replacePF(ctx, rules, pfCommand, pfDigest)
+}
+
+func (l *PFLease) replacePF(ctx context.Context, rules string, command func(context.Context, ...string) ([]byte, error), digestPF func(context.Context) (string, error)) error {
+	if l == nil || l.lock == nil || l.Digest == "" {
+		return errors.New("invalid PF lease")
+	}
+	digest, err := digestPF(ctx)
+	if err != nil {
+		return err
+	}
+	if digest != l.Digest {
+		return errors.New("PF anchor ownership changed; refusing to replace it")
+	}
+	file, err := os.CreateTemp(filepath.Dir(l.path), "pf-anchor-*.conf")
+	if err != nil {
+		return err
+	}
+	name := file.Name()
+	defer os.Remove(name)
+	if _, err = file.WriteString(rules); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Close(); err != nil {
+		return err
+	}
+	if _, err = command(ctx, "-n", "-a", "com.apple/surge-controller", "-f", name); err != nil {
+		return err
+	}
+	if _, err = command(ctx, "-a", "com.apple/surge-controller", "-f", name); err != nil {
+		return err
+	}
+	digest, err = digestPF(ctx)
+	if err != nil {
+		return err
+	}
+	updated := *l
+	updated.Digest = digest
+	b, err := json.Marshal(&updated)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(l.path, b, 0600); err != nil {
+		return err
+	}
+	l.Digest = digest
+	return nil
+}
+
 func LoadPF(ctx context.Context, c PFConfig, dir string) (*PFLease, error) {
 	rules, e := c.Rules()
 	if e != nil {
